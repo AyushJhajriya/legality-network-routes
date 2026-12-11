@@ -42,12 +42,13 @@ def test_same_seed_gives_the_same_graph():
     assert edge_set() == first
 
 
-def test_records_one_rebuild_change_that_running_workers_pick_up():
+def test_records_one_rebuild_change_that_running_workers_pick_up(django_capture_on_commit_callbacks):
     NodeService.create_node("Existing")
     worker = GraphSync()
     worker.current()
 
-    seed("--nodes", "30", "--out-degree", "2", "--clear")
+    with django_capture_on_commit_callbacks(execute=True):  # publish the version hint, as a real commit does
+        seed("--nodes", "30", "--out-degree", "2", "--clear")
 
     assert [op for _v, op, _a in GraphDAO.changes_after(1)] == [REBUILD]
     graph = worker.current()

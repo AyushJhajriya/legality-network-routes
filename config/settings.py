@@ -36,6 +36,7 @@ INSTALLED_APPS = [
 
 # Session/auth/CSRF exist for the admin only; they are lazy, so API requests never touch them.
 MIDDLEWARE = [
+    "routing.health.middleware.HealthCheckMiddleware",  # first: must answer before ALLOWED_HOSTS is checked
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

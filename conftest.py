@@ -1,4 +1,6 @@
 import pytest
+import redis
+from django.conf import settings
 from rest_framework.test import APIClient
 
 from routing.models import Edge, Node
@@ -33,3 +35,10 @@ def test_only_settings(settings):
     settings.STATIC_ROOT = None
     # Real hashers are slow on purpose; admin_client creates a user in every test.
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+@pytest.fixture(autouse=True)
+def empty_test_redis():
+    # Hints and cached routes would otherwise leak between tests and even between runs.
+    assert settings.REDIS_URL.endswith("/1"), "tests only ever flush Redis db 1"
+    redis.Redis.from_url(settings.REDIS_URL).flushdb()
