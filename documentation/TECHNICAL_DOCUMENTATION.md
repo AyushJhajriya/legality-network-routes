@@ -13,13 +13,14 @@ Mermaid and render on GitHub, in VS Code (with a Mermaid extension) and in most 
 6. [Workflows](#6-workflows)
 7. [Shortest-path algorithm](#7-shortest-path-algorithm)
 8. [Caching](#8-caching)
-9. [Failure handling and consistency](#9-failure-handling-and-consistency)
-10. [Error model](#10-error-model)
-11. [Performance](#11-performance)
-12. [Testing strategy](#12-testing-strategy)
-13. [Deployment](#13-deployment)
-14. [Configuration](#14-configuration)
-15. [Known limits and next steps](#15-known-limits-and-next-steps)
+9. [Security](#9-security)
+10. [Failure handling and consistency](#10-failure-handling-and-consistency)
+11. [Error model](#11-error-model)
+12. [Performance](#12-performance)
+13. [Testing strategy](#13-testing-strategy)
+14. [Deployment](#14-deployment)
+15. [Configuration](#15-configuration)
+16. [Known limits and next steps](#16-known-limits-and-next-steps)
 
 ---
 
@@ -36,6 +37,9 @@ latency). It answers **lowest-latency route** queries and keeps a searchable his
 | `GET /routes/history` | Past queries, filterable by source, destination, date range, limit |
 | `GET /health` | Liveness probe for load balancers |
 | `/admin/` | Read-only browsing of all tables |
+
+Every endpoint except `/health` requires an `X-API-Key` header (see [Security](#9-security)); the admin uses its
+own username/password login.
 
 **Stack:** Python 3.12, Django 5.2 LTS, Django REST Framework, PostgreSQL 17, Redis 7.4, gunicorn, Docker Compose.
 
@@ -65,7 +69,7 @@ flowchart LR
         redis[("Redis 7.4<br/>graph version hint<br/>route cache")]
     end
 
-    client -- "HTTP :8800 → :8000" --> web
+    client -- "HTTP :8800 → :8000<br/>X-API-Key header" --> web
     w1 & w2 & wn -- "reads / writes" --> pg
     w1 & w2 & wn -- "hint + cache" --> redis
 ```
@@ -108,6 +112,7 @@ One Django app, `routing`, split into feature folders. Every feature follows the
 ```mermaid
 flowchart TB
     mw["Middleware<br/>HealthCheck → Security → WhiteNoise → Session → Common → CSRF → Auth → Messages"]
+    auth["ApiKeyAuthentication<br/>X-API-Key checked before any view code"]
     ctrl["Controller (DRF APIView)<br/>HTTP in / out only"]
     ser["Serializer<br/>validation, ms ↔ ns conversion, output shape"]
     svc["Service<br/>business rules, transactions, graph writes"]
@@ -117,7 +122,7 @@ flowchart TB
     db[("PostgreSQL")]
     rd[("Redis")]
 
-    mw --> ctrl --> ser
+    mw --> auth --> ctrl --> ser
     ctrl --> svc
     svc --> dao --> db
     svc --> graph
@@ -129,6 +134,7 @@ flowchart TB
 
 | Layer | Knows about | Never does |
 |---|---|---|
+| Authentication | `X-API-Key` header, `API_KEYS` setting | Anything else about the request |
 | Controller | HTTP, serializers, services | SQL, business rules |
 | Serializer | Field rules, units | Database access |
 | Service | Transactions, rules, graph | HTTP objects |
@@ -155,7 +161,7 @@ routing/
       warmup.py         builds the graph when a worker starts
       seed.py           random network generator for load tests
   routes/cache.py       version-keyed route cache
-  utils/                responses, exception handler, fields, units, SafeRedis
+  utils/                API-key auth, responses, exception handler, fields, units, SafeRedis
   management/commands/  seed_graph, prune_graph_changes
 gunicorn.conf.py        sync workers, per-worker warm-up
 perf/locustfile.py      load test
@@ -321,7 +327,9 @@ flowchart LR
     hc -- No --> mws["Django middleware<br/>(ALLOWED_HOSTS checked here)"]
     mws --> url{"URL matched?"}
     url -- No --> nf(["404 JSON"])
-    url -- Yes --> view["APIView controller"]
+    url -- Yes --> key{"X-API-Key valid?"}
+    key -- "missing / wrong" --> unauth(["401 {error}<br/>WWW-Authenticate: X-API-Key"])
+    key -- Yes --> view["APIView controller"]
     view --> method{"Method allowed?"}
     method -- No --> na(["405 JSON"])
     method -- Yes --> valid["Serializer validation"]
@@ -344,7 +352,8 @@ sequenceDiagram
     participant P as PostgreSQL
     participant R as Redis
 
-    C->>V: POST /nodes {"name": "ServerA"}
+    C->>V: POST /nodes {"name": "ServerA"} + X-API-Key
+    Note over V: key checked first (401 if missing / wrong)
     V->>Z: validate (string, trimmed, 1–255 chars)
     Z-->>V: name = "ServerA"
     V->>S: create_node("ServerA")
@@ -379,7 +388,7 @@ sequenceDiagram
     participant P as PostgreSQL
     participant R as Redis
 
-    C->>V: POST /edges {"source":"A","destination":"B","latency":12.5}
+    C->>V: POST /edges {"source":"A","destination":"B","latency":12.5} + X-API-Key
     V->>Z: validate names + latency (0 < ms ≤ 60000, finite, not bool/string)
     Z-->>V: latency_ns = 12500000
     V->>S: create_edge("A", "B", 12500000)
@@ -418,7 +427,7 @@ sequenceDiagram
     participant R as Redis
     participant P as PostgreSQL
 
-    C->>V: POST /routes/shortest {"source":"A","destination":"D"}
+    C->>V: POST /routes/shortest {"source":"A","destination":"D"} + X-API-Key
     V->>S: shortest_route("A", "D")
     S->>G: current()
     G->>R: GET graph:version
@@ -537,7 +546,7 @@ flowchart LR
 
 Load balancers send the task's private IP as `Host`, which is not in `ALLOWED_HOSTS`. Answering `/health`
 before host validation keeps health checks working without loosening host validation for real endpoints.
-The probe is a pure liveness check: it does not touch the database.
+The probe is a pure liveness check: it does not touch the database, and it needs no API key.
 
 ---
 
@@ -638,7 +647,52 @@ The pair is JSON-encoded so names containing `:` cannot collide (`"a:b"→"c"` v
 
 ---
 
-## 9. Failure handling and consistency
+## 9. Security
+
+### 9.1 API key authentication
+
+```mermaid
+flowchart TD
+    req(["Request to an API endpoint"]) --> h{"X-API-Key header present?"}
+    h -- No --> m(["401 Missing X-API-Key header.<br/>WWW-Authenticate: X-API-Key"])
+    h -- Yes --> cmp["Compare with every key in API_KEYS<br/>hmac.compare_digest (constant time)"]
+    cmp --> ok{"Matches one?"}
+    ok -- No --> w(["401 Invalid API key."])
+    ok -- Yes --> perm["IsAuthenticated passes"] --> view(["Controller runs"])
+```
+
+- Implemented as a DRF authentication class (`routing/utils/auth.py`) set as the default for every API view,
+  together with the `IsAuthenticated` permission. A new endpoint is protected without any extra code.
+- `API_KEYS` is a comma-separated list. Rotation: add the new key, move clients over, remove the old key.
+- **Fails closed:** with no keys configured, every API request is refused.
+- Authentication runs before method, body and existence checks, so an unauthenticated caller cannot probe which
+  ids exist or which methods are allowed. Unknown URLs still return 404 (no view is reached).
+- Constant-time comparison stops an attacker from guessing a key one character at a time by measuring response
+  times.
+- Keys are never logged; in AWS they come from Secrets Manager. Docker Compose defaults to `local-dev-key`
+  for local use only.
+
+### 9.2 Security layers overall
+
+| Layer | Protection |
+|---|---|
+| Network | Locally only `127.0.0.1:8800` is published; PostgreSQL and Redis are never exposed. On AWS: private subnets, security groups, HTTPS at the ALB |
+| Host header | `ALLOWED_HOSTS` rejects unknown hosts with 400 (only `/health` is answered before this check) |
+| Authentication | `X-API-Key` on every API endpoint |
+| Input validation | Strict types, length limits, latency bounds; non-JSON bodies rejected |
+| Data integrity | Database constraints (unique names / directions, no self-loops, positive latency) |
+| SQL injection | ORM and parameterised SQL only |
+| Admin | Separate username/password login, CSRF-protected, read-only, can be disabled with `DJANGO_ADMIN_ENABLED=false` |
+| Secrets | Environment variables only; `.env` is not committed |
+| Errors | No stack traces in responses (`DEBUG=false`); unexpected errors return a generic 500 and are logged |
+
+**Rate limiting** is intentionally not done in the application: each worker would count separately, so limits
+would not add up across workers and tasks. It belongs at the edge — AWS WAF rate-based rules on the ALB, or
+API Gateway usage plans with per-key quotas.
+
+---
+
+## 10. Failure handling and consistency
 
 | Situation | What happens |
 |---|---|
@@ -655,7 +709,7 @@ The pair is JSON-encoded so names containing `:` cannot collide (`"a:b"→"c"` v
 
 ---
 
-## 10. Error model
+## 11. Error model
 
 Every error is JSON:
 
@@ -666,13 +720,14 @@ Every error is JSON:
 | Status | When |
 |---|---|
 | 400 | Validation failure, duplicate node/edge, unknown node, self-loop, bad history filters |
+| 401 | `X-API-Key` missing or not one of `API_KEYS` |
 | 404 | Unknown id on delete, no path between nodes, unknown URL |
 | 405 | Method not allowed |
 | 500 | Unexpected error (logged; body is a generic JSON error) |
 
 ---
 
-## 11. Performance
+## 12. Performance
 
 **Target:** shortest path under 30 ms under realistic load.
 
@@ -700,9 +755,9 @@ make perf-down
 
 ---
 
-## 12. Testing strategy
+## 13. Testing strategy
 
-- **Test-first** (red → green → refactor) for every feature; 560 tests, 99 % branch coverage, run against real
+- **Test-first** (red → green → refactor) for every feature; 584 tests, 99 % branch coverage, run against real
   PostgreSQL and Redis in Docker (`make test`).
 - **Oracle tests:** the engine is compared with a brute-force Floyd–Warshall on random graphs.
 - **Parity tests:** the bidirectional engine is compared with the original one-directional Dijkstra on every
@@ -713,18 +768,20 @@ make perf-down
   produce one row; mixed writes leave a gap-free, replayable change log.
 - **Cost assertions:** exact query counts per request, `EXPLAIN` checks that history uses its indexes without a
   sort, and a work budget on heap operations per query.
+- **Security tests:** every endpoint refuses a missing or wrong key with 401, a refused write changes nothing,
+  `/health` and the admin login stay reachable, and no configured keys means nothing is accepted.
 - **API collection:** `documentation/postman/` exercises every endpoint end to end with assertions.
 
 ---
 
-## 13. Deployment
+## 14. Deployment
 
-### 13.1 Target AWS architecture
+### 14.1 Target AWS architecture
 
 ```mermaid
 flowchart LR
     user["Clients"] --> r53["Route 53"]
-    r53 --> alb["Application Load Balancer<br/>HTTPS, health check GET /health"]
+    r53 --> waf["AWS WAF<br/>rate limits"] --> alb["Application Load Balancer<br/>HTTPS, health check GET /health"]
     subgraph vpc["VPC — private subnets"]
         subgraph ecs["ECS Fargate service (auto-scaling)"]
             t1["Task: gunicorn + graph"]
@@ -745,14 +802,15 @@ flowchart LR
 - Every task holds its own graph and syncs through the change log, so tasks scale horizontally with no extra
   coordination service.
 - Migrations run as a one-off task before a deployment.
-- Secrets (`DJANGO_SECRET_KEY`, `DB_PASSWORD`) come from Secrets Manager; logs go to CloudWatch via stdout.
+- Secrets (`DJANGO_SECRET_KEY`, `DB_PASSWORD`, `API_KEYS`) come from Secrets Manager; logs go to CloudWatch via stdout.
 - A scheduled task can run `manage.py prune_graph_changes` to bound the change log.
 
-### 13.2 Local
+### 14.2 Local
 
 ```bash
 make up                                   # API at http://127.0.0.1:8800
 curl http://127.0.0.1:8800/health
+curl -H "X-API-Key: local-dev-key" http://127.0.0.1:8800/nodes
 make superuser                            # login for /admin/
 make test                                 # full suite in Docker
 make down                                 # stop (data kept)
@@ -760,7 +818,7 @@ make down                                 # stop (data kept)
 
 ---
 
-## 14. Configuration
+## 15. Configuration
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -770,6 +828,7 @@ make down                                 # stop (data kept)
 | `DJANGO_SECRET_KEY` | dev-only value | Set in production |
 | `DJANGO_DEBUG` | `false` | |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
+| `API_KEYS` | — (Compose: `local-dev-key`) | Comma-separated keys accepted in `X-API-Key`; empty refuses every API request |
 | `DJANGO_ADMIN_ENABLED` | `true` | Disable, or expose only internally, in production |
 | `WEB_CONCURRENCY` | CPU count (4 in Compose) | gunicorn workers |
 | `ROUTE_CACHE_TTL_SECONDS` | `3600` | |
@@ -779,12 +838,13 @@ make down                                 # stop (data kept)
 
 ---
 
-## 15. Known limits and next steps
+## 16. Known limits and next steps
 
 | Limit | Next step |
 |---|---|
 | Any write invalidates the whole route cache | Acceptable while misses are cheap (~5 ms p99); could cache per region if write-heavy |
 | Every worker holds the full graph (~5.5 MB at 10k / 50k) | Fine to ~100k nodes; beyond that use landmarks (ALT), contraction hierarchies, or a compiled engine / dedicated routing service |
 | Sync workers serve one request per process | Scale with more workers / tasks; the graph is mutated in place, so threads would need locking |
-| No authentication | Not in scope of the exercise; add API keys or JWT at the ALB or in DRF |
+| One key type, no per-client permissions | Store hashed keys in a table with a client name and scopes (read-only vs write) if several consumers need different rights |
+| No rate limiting in the app | AWS WAF rate-based rules or API Gateway usage plans at the edge |
 | Route history grows forever | Partition by month or add a retention job |

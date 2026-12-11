@@ -6,7 +6,8 @@ A Django REST service that stores a directed network of servers (nodes) and link
 - Python 3.12 · Django 5.2 LTS · Django REST Framework · PostgreSQL 17 · Redis 7.4 · gunicorn · Docker Compose
 - Shortest path at 10k nodes / 50k edges: **p99 5.5 ms** in the engine, **p99 22 ms over HTTP at 400 req/s**
   (with writes continuously invalidating the cache) — see [Performance](#performance)
-- 560 tests, 99% branch coverage, built test-first
+- 584 tests, 99% branch coverage, built test-first
+- Every endpoint except `/health` requires an `X-API-Key` header
 - Architecture with diagrams and a Postman collection: [documentation/](documentation/README.md)
 
 ---
@@ -19,6 +20,7 @@ Requires Docker and docker-compose.
 cp .env.example .env      # optional; defaults work for local use
 make up                   # build, start Postgres + Redis, run migrations, start the API
 curl http://127.0.0.1:8800/health        # {"status":"ok"}
+curl -H "X-API-Key: local-dev-key" http://127.0.0.1:8800/nodes   # list of nodes
 ```
 
 The API listens on **http://127.0.0.1:8800** (container port 8000; change the host port with `API_PORT`).
@@ -40,6 +42,25 @@ Postgres and Redis are not published to the host.
 
 All bodies are JSON. Latencies are **milliseconds** on the wire. Errors are always `{"error": "..."}`;
 field validation errors also carry `details` per field.
+
+### Authentication
+
+Every endpoint except `GET /health` requires an API key in the `X-API-Key` header.
+
+```http
+GET /nodes                              401 → {"error": "Missing X-API-Key header."}
+GET /nodes   X-API-Key: wrong           401 → {"error": "Invalid API key."}
+GET /nodes   X-API-Key: local-dev-key   200
+```
+
+- Valid keys come from `API_KEYS` (comma-separated, so a new key can be added before the old one is removed).
+  Docker Compose defaults to `local-dev-key` for local use only.
+- 401 responses carry `WWW-Authenticate: X-API-Key`. Authentication runs before method and body checks, so an
+  unauthenticated request learns nothing else about the API.
+- Keys are compared in constant time. If `API_KEYS` is empty, every request is refused (fails closed).
+- The admin at `/admin/` uses its own username/password login, not the API key.
+
+A ready-made Postman collection is in [documentation/postman](documentation/README.md).
 
 ### Nodes
 
@@ -105,7 +126,7 @@ foreign keys, so it stays readable after nodes are deleted.
 
 ### Other
 
-`GET /health` → `{"status": "ok"}` — answered by the first middleware, before host validation (AWS ALB probes use
+`GET /health` → `{"status": "ok"}` — no API key; answered by the first middleware, before host validation (AWS ALB probes use
 the task's private IP as `Host`) and without touching the database · unknown URLs → 404 JSON · wrong method → 405 JSON.
 
 ---
@@ -114,7 +135,7 @@ the task's private IP as `Host`) and without touching the database · unknown UR
 
 ```
             ┌──────────────── gunicorn: N sync worker processes ────────────────┐
-request ──▶ │ controller (APIView) → serializer → service → DAO → PostgreSQL     │
+request ──▶ │ API key → controller → serializer → service → DAO → PostgreSQL     │
             │                                     │                              │
             │            in-memory Graph per worker  ◀── GraphSync ── Redis hint  │
             └─────────────────────────────────────────────────────────────────────┘
@@ -145,7 +166,7 @@ routing/                the single Django app
   nodes/ edges/ routes/
                         controllers.py · serializers.py · services.py · dao.py · urls.py · tests/
   graph/                engine.py · sync.py · publisher.py · changes.py · hint.py · dao.py · seed.py · warmup.py
-  utils/                responses, exceptions handler, fields (latency, ISO dates), units, Redis wrapper
+  utils/                API-key auth, responses, exceptions handler, fields (latency, ISO dates), units, Redis wrapper
   management/commands/  prune_graph_changes, seed_graph
   admin.py              read-only admin (edits there would bypass the change log)
 perf/locustfile.py      load test
@@ -165,6 +186,7 @@ gunicorn.conf.py        sync workers, per-worker graph warm-up
 | **Bidirectional Dijkstra + A\*** | p99 ≈5× lower at 10k nodes and ≈10× at 50k than plain Dijkstra, with identical answers (proved by parity tests); also uses less memory. |
 | gunicorn **sync** workers | The graph is mutated in place, so one request per process. `gthread` was measured to stall requests ~5 s behind idle connections. |
 | PostgreSQL over MySQL | Transactional DDL, `RETURNING`, partial/ordered indexes, `REPEATABLE READ` snapshots. |
+| **`X-API-Key`** header, keys from the environment | Simple for service-to-service callers and easy to test; several keys allow rotation; no user accounts needed. |
 | Four history indexes ending in `(created_at, id)` | Every filter combination is an index scan that stops at `limit` — verified with `EXPLAIN` tests. |
 
 ---
@@ -201,7 +223,7 @@ Load generator and server shared one laptop, so HTTP figures are indicative.
 ## Testing
 
 ```bash
-make test            # 560 tests, ~10 s, real Postgres + Redis
+make test            # 584 tests, ~10 s, real Postgres + Redis
 make coverage        # 99% branch coverage
 ```
 
@@ -225,6 +247,7 @@ make coverage        # 99% branch coverage
 | `DJANGO_SECRET_KEY` | dev-only value | set in production |
 | `DJANGO_DEBUG` | `false` | |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | comma-separated |
+| `API_KEYS` | — (compose: `local-dev-key`) | comma-separated keys accepted in `X-API-Key`; empty refuses every API request |
 | `DJANGO_ADMIN_ENABLED` | `true` | disable, or expose only internally, in production |
 | `WEB_CONCURRENCY` | 4 (compose) | gunicorn workers; ≈ CPU cores |
 | `ROUTE_CACHE_TTL_SECONDS` | `3600` | |
@@ -237,7 +260,7 @@ make coverage        # 99% branch coverage
 ## Deploying to AWS
 
 Route 53 → ALB (health check `GET /health`, works with the task IP as `Host`) → ECS Fargate tasks running this image → RDS PostgreSQL and
-ElastiCache Redis; secrets from Secrets Manager; logs to CloudWatch via stdout. Run migrations as a one-off
+ElastiCache Redis; secrets (including `API_KEYS`) from Secrets Manager; logs to CloudWatch via stdout. Run migrations as a one-off
 task. Each task keeps its own graph and stays in sync through the change log, so tasks scale horizontally.
 
 ## Known limits
@@ -245,4 +268,5 @@ task. Each task keeps its own graph and stays in sync through the change log, so
 - Any write invalidates the whole route cache; misses are cheap now, but write-heavy traffic gets few hits.
 - Memory per worker grows with the graph (≈5.5 MB at 10k / 50k); beyond ~100k nodes consider landmarks (ALT),
   contraction hierarchies or a compiled engine.
-- No authentication — the exercise did not specify any.
+- One shared key type: no per-client permissions or rate limiting. Rate limits belong at the edge (AWS WAF rate-based
+  rules or API Gateway usage plans), because per-worker counters would not add up across workers and tasks.
