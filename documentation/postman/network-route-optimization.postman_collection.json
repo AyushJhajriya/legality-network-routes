@@ -1,0 +1,1541 @@
+{
+  "info": {
+    "_postman_id": "70a773e3-65b2-516f-a6b5-88d55d05ec7d",
+    "name": "Network Route Optimization API",
+    "description": "Every endpoint of the API, with tests.\n\nRun the whole collection in order (Collection Runner or `newman run`): it builds a small graph, queries routes and history, then deletes what it created. Node names carry a per-run prefix, so it can be run repeatedly against the same database.\n\nSet `baseUrl` (default `http://127.0.0.1:8800`, the `make up` port). Latencies are milliseconds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"prefix\")) pm.collectionVariables.set(\"prefix\", \"pm-\" + Date.now() + \"-\");"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8800"
+    },
+    {
+      "key": "prefix",
+      "value": ""
+    },
+    {
+      "key": "nodeAId",
+      "value": ""
+    },
+    {
+      "key": "nodeBId",
+      "value": ""
+    },
+    {
+      "key": "nodeCId",
+      "value": ""
+    },
+    {
+      "key": "nodeDId",
+      "value": ""
+    },
+    {
+      "key": "edgeABId",
+      "value": ""
+    },
+    {
+      "key": "edgeBDId",
+      "value": ""
+    },
+    {
+      "key": "edgeACId",
+      "value": ""
+    },
+    {
+      "key": "edgeCDId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"body is ok\", () => pm.expect(pm.response.json()).to.eql({status: \"ok\"}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Nodes",
+      "item": [
+        {
+          "name": "Create node A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "Creates `{{prefix}}A` and stores its id in `nodeAId`. Also starts a fresh run prefix so the folder can be re-run against the same database.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{prefix}}A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"prefix\", \"pm-\" + Date.now() + \"-\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns id and name\", () => pm.expect(body.name).to.eql(pm.collectionVariables.get(\"prefix\") + \"A\"));",
+                  "pm.collectionVariables.set(\"nodeAId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create node B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "Creates `{{prefix}}B` and stores its id in `nodeBId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{prefix}}B\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns id and name\", () => pm.expect(body.name).to.eql(pm.collectionVariables.get(\"prefix\") + \"B\"));",
+                  "pm.collectionVariables.set(\"nodeBId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create node C",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "Creates `{{prefix}}C` and stores its id in `nodeCId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{prefix}}C\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns id and name\", () => pm.expect(body.name).to.eql(pm.collectionVariables.get(\"prefix\") + \"C\"));",
+                  "pm.collectionVariables.set(\"nodeCId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create node D",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "Creates `{{prefix}}D` and stores its id in `nodeDId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{prefix}}D\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns id and name\", () => pm.expect(body.name).to.eql(pm.collectionVariables.get(\"prefix\") + \"D\"));",
+                  "pm.collectionVariables.set(\"nodeDId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create node — duplicate name (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{prefix}}A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions already exists\", () => pm.expect(pm.response.json().error).to.include(\"already exists\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create node — missing name (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"field details present\", () => pm.expect(pm.response.json().details).to.have.property(\"name\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List nodes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const names = pm.response.json().map(n => n.name);",
+                  "const p = pm.collectionVariables.get(\"prefix\");",
+                  "pm.test(\"contains the four nodes\", () => [\"A\",\"B\",\"C\",\"D\"].forEach(l => pm.expect(names).to.include(p + l)));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Edges",
+      "description": "Graph built here: A→B 10, B→D 10, A→C 5, C→D 30. Edges are directed.",
+      "item": [
+        {
+          "name": "Create edge A → B (10 ms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}B\",\n  \"latency\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"latency echoed in ms\", () => pm.expect(body.latency).to.eql(10));",
+                  "pm.collectionVariables.set(\"edgeABId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge B → D (10 ms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}B\",\n  \"destination\": \"{{prefix}}D\",\n  \"latency\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"latency echoed in ms\", () => pm.expect(body.latency).to.eql(10));",
+                  "pm.collectionVariables.set(\"edgeBDId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge A → C (5 ms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}C\",\n  \"latency\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"latency echoed in ms\", () => pm.expect(body.latency).to.eql(5));",
+                  "pm.collectionVariables.set(\"edgeACId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge C → D (30 ms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}C\",\n  \"destination\": \"{{prefix}}D\",\n  \"latency\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"latency echoed in ms\", () => pm.expect(body.latency).to.eql(30));",
+                  "pm.collectionVariables.set(\"edgeCDId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge — duplicate direction (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}B\",\n  \"latency\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions already exists\", () => pm.expect(pm.response.json().error).to.include(\"already exists\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge — unknown node (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"Ghost\",\n  \"latency\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions not found\", () => pm.expect(pm.response.json().error).to.include(\"not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge — self loop (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}A\",\n  \"latency\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions different nodes\", () => pm.expect(pm.response.json().error).to.include(\"different nodes\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create edge — non-positive latency (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}B\",\n  \"destination\": \"{{prefix}}A\",\n  \"latency\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions greater than 0\", () => pm.expect(pm.response.json().error).to.include(\"greater than 0\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List edges",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/edges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().map(e => e.id);",
+                  "pm.test(\"contains A→B\", () => pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"edgeABId\"))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Routes",
+      "item": [
+        {
+          "name": "Shortest route A → D",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "A→B→D (20 ms) beats A→C→D (35 ms).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}D\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json(); const p = pm.collectionVariables.get(\"prefix\");",
+                  "pm.test(\"total latency is 20 ms\", () => pm.expect(body.total_latency).to.eql(20));",
+                  "pm.test(\"path goes through B\", () => pm.expect(body.path).to.eql([p+\"A\", p+\"B\", p+\"D\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Shortest route — same node",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"zero latency\", () => pm.expect(pm.response.json().total_latency).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Shortest route — reverse direction has no path (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "Edges are one-way, and D has no outgoing edges.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}D\",\n  \"destination\": \"{{prefix}}A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error mentions No path exists\", () => pm.expect(pm.response.json().error).to.include(\"No path exists\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Shortest route — unknown node (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"Ghost\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions not found\", () => pm.expect(pm.response.json().error).to.include(\"not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route history — filtered by source and destination",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/routes/history?source={{prefix}}A&destination={{prefix}}D&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "source",
+                  "value": "{{prefix}}A"
+                },
+                {
+                  "key": "destination",
+                  "value": "{{prefix}}D"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"records the A → D query\", () => pm.expect(rows.length).to.be.at.least(1));",
+                  "pm.test(\"row shape\", () => pm.expect(rows[0]).to.have.all.keys(\"id\",\"source\",\"destination\",\"total_latency\",\"path\",\"created_at\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route history — date range",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/routes/history?date_from=2026-01-01&date_to=2030-12-31&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "date_from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "date_to",
+                  "value": "2030-12-31"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Dates are ISO-8601; a date-only `date_to` covers the whole day; no timezone means UTC."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route history — invalid limit (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/routes/history?limit=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route history — date_from after date_to (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/routes/history?date_from=2026-02-21&date_to=2026-02-20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "date_from",
+                  "value": "2026-02-21"
+                },
+                {
+                  "key": "date_to",
+                  "value": "2026-02-20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error mentions date_from\", () => pm.expect(pm.response.json().error).to.include(\"date_from\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Deletes and live updates",
+      "item": [
+        {
+          "name": "Delete edge A → B",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/edges/{{edgeABId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges",
+                "{{edgeABId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Shortest route A → D after delete (now via C)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "The write bumped the graph version, so the cached 20 ms answer is no longer used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}D\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"total latency is 35 ms\", () => pm.expect(pm.response.json().total_latency).to.eql(35));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete edge — not found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/edges/{{edgeABId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "edges",
+                "{{edgeABId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error mentions not found\", () => pm.expect(pm.response.json().error).to.include(\"not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node C (its edges go too)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeCId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeCId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Shortest route A → D after deleting C (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/routes/shortest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "shortest"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"{{prefix}}A\",\n  \"destination\": \"{{prefix}}D\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node — not found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeCId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeCId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node A",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeAId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeAId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node B",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeBId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeBId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node D",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes/{{nodeDId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes",
+                "{{nodeDId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "History survives node deletion",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/routes/history?source={{prefix}}A&destination={{prefix}}D",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "routes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "source",
+                  "value": "{{prefix}}A"
+                },
+                {
+                  "key": "destination",
+                  "value": "{{prefix}}D"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"still listed\", () => pm.expect(pm.response.json().length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Protocol errors",
+      "item": [
+        {
+          "name": "Wrong method (405)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 405\", () => pm.response.to.have.status(405));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown URL (404 JSON)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "does-not-exist"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"JSON error\", () => pm.expect(pm.response.json()).to.have.property(\"error\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local working notes (not part of submission)
+/PLANNING.md
+/RESEARCH.md
+/PROCESS.md
+/PROGRESS.md
+/ARCHITECTURE.md
+/STATUS.md
+/SKILLS.md
+/docs/
+
+# Django collected static files
+/staticfiles/
