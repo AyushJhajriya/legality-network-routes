@@ -6,9 +6,14 @@ from rest_framework.test import APIClient
 from routing.models import Edge, Node
 
 
+TEST_API_KEY = "test-key"
+
+
 @pytest.fixture
 def api():
-    return APIClient()
+    client = APIClient()
+    client.credentials(HTTP_X_API_KEY=TEST_API_KEY)
+    return client
 
 
 @pytest.fixture
@@ -33,6 +38,7 @@ def test_only_settings(settings):
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
     settings.STATIC_ROOT = None
+    settings.API_KEYS = [TEST_API_KEY]
     # Real hashers are slow on purpose; admin_client creates a user in every test.
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 

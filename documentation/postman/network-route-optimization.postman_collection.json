@@ -2,8 +2,28 @@
   "info": {
     "_postman_id": "70a773e3-65b2-516f-a6b5-88d55d05ec7d",
     "name": "Network Route Optimization API",
-    "description": "Every endpoint of the API, with tests.\n\nRun the whole collection in order (Collection Runner or `newman run`): it builds a small graph, queries routes and history, then deletes what it created. Node names carry a per-run prefix, so it can be run repeatedly against the same database.\n\nSet `baseUrl` (default `http://127.0.0.1:8800`, the `make up` port). Latencies are milliseconds.",
+    "description": "Every endpoint of the API, with tests.\n\nRun the whole collection in order (Collection Runner or `newman run`): it builds a small graph, queries routes and history, then deletes what it created. Node names carry a per-run prefix, so it can be run repeatedly against the same database.\n\nSet `baseUrl` (default `http://127.0.0.1:8800`, the `make up` port) and `apiKey` (default `local-dev-key`, the Docker Compose default; sent as the `X-API-Key` header). Latencies are milliseconds.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
   },
   "event": [
     {
@@ -20,6 +40,10 @@
     {
       "key": "baseUrl",
       "value": "http://127.0.0.1:8800"
+    },
+    {
+      "key": "apiKey",
+      "value": "local-dev-key"
     },
     {
       "key": "prefix",
@@ -63,7 +87,7 @@
       "name": "1. Health",
       "item": [
         {
-          "name": "Health check",
+          "name": "Health check (no key needed)",
           "request": {
             "method": "GET",
             "header": [],
@@ -76,7 +100,10 @@
                 "health"
               ]
             },
-            "description": ""
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -86,6 +113,122 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"body is ok\", () => pm.expect(pm.response.json()).to.eql({status: \"ok\"}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "0. API key",
+      "description": "Every endpoint except /health needs an `X-API-Key` header. The collection sends `{{apiKey}}` on every request.",
+      "item": [
+        {
+          "name": "No key (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error mentions Missing X-API-Key header\", () => pm.expect(pm.response.json().error).to.include(\"Missing X-API-Key header\"));",
+                  "pm.test(\"WWW-Authenticate names the header\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql(\"X-API-Key\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong key (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                {
+                  "key": "key",
+                  "value": "X-API-Key",
+                  "type": "string"
+                },
+                {
+                  "key": "value",
+                  "value": "not-a-real-key",
+                  "type": "string"
+                },
+                {
+                  "key": "in",
+                  "value": "header",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error mentions Invalid API key\", () => pm.expect(pm.response.json().error).to.include(\"Invalid API key\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valid key (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nodes"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
