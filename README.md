@@ -6,7 +6,8 @@ A Django REST service that stores a directed network of servers (nodes) and link
 - Python 3.12 · Django 5.2 LTS · Django REST Framework · PostgreSQL 17 · Redis 7.4 · gunicorn · Docker Compose
 - Shortest path at 10k nodes / 50k edges: **p99 5.5 ms** in the engine, **p99 22 ms over HTTP at 400 req/s**
   (with writes continuously invalidating the cache) — see [Performance](#performance)
-- 556 tests, 99% branch coverage, built test-first
+- 560 tests, 99% branch coverage, built test-first
+- Architecture with diagrams and a Postman collection: [documentation/](documentation/README.md)
 
 ---
 
@@ -200,7 +201,7 @@ Load generator and server shared one laptop, so HTTP figures are indicative.
 ## Testing
 
 ```bash
-make test            # 556 tests, ~10 s, real Postgres + Redis
+make test            # 560 tests, ~10 s, real Postgres + Redis
 make coverage        # 99% branch coverage
 ```
 
