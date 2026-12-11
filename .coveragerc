@@ -1,0 +1,11 @@
+[run]
+branch = True
+source = routing, config
+omit =
+    */migrations/*
+    */tests/*
+    config/asgi.py
+
+[report]
+show_missing = True
+skip_covered = True
